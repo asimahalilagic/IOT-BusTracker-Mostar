@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Bus Tracker - Plava Linija 6</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: #f5f5f5;
+    }
+    
+    .header {
+      background: linear-gradient(135deg, #1e88e5, #0d47a1);
+      color: white;
+      padding: 15px 20px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+      text-align: center;
+      position: relative;
+    }
+    
+    .header h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 600;
+    }
+    
+    .header .subtitle {
+      margin: 5px 0 0 0;
+      font-size: 16px;
+      opacity: 0.9;
+    }
+    
+    .header .controls {
+      position: absolute;
+      right: 20px;
+      top: 15px;
+      display: flex;
+      gap: 10px;
+    }
+    
+    .control-btn {
+      background: rgba(255, 255, 255, 0.2);
+      border: none;
+      color: white;
+      padding: 8px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 14px;
+      transition: background 0.3s;
+    }
+    
+    .control-btn:hover {
+      background: rgba(255, 255, 255, 0.3);
+    }
+    
+    #map { 
+      height: 65vh; 
+      width: 100%; 
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    }
+    
+    .info-panel {
+      background: white;
+      margin: 0;
+      padding: 20px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 15px;
+      box-shadow: 0 -2px 10px rgba(0,0,0,0.1);
+    }
+    
+    .info-card {
+      background: #f8f9fa;
+      padding: 15px;
+      border-radius: 8px;
+      border-left: 4px solid #1e88e5;
+      transition: transform 0.2s;
+      display: flex;
+      flex-direction: column;
+    }
+    
+    .info-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    }
+    
+    .info-card .label {
+      color: #666;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 5px;
+    }
+    
+    .info-card .value {
+      color: #1e88e5;
+      font-size: 20px;
+      font-weight: 600;
+    }
+    
+    .info-card .sub-value {
+      color: #888;
+      font-size: 12px;
+      margin-top: 4px;
+    }
+    
+    .status-indicator {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #4caf50;
+      margin-right: 5px;
+      animation: pulse 2s infinite;
+    }
+    
+    .status-warning {
+      background: #ff9800;
+    }
+    
+    .status-danger {
+      background: #f44336;
+    }
+    
+    .selected-destination {
+      background: #fff3cd !important;
+      border-left-color: #ffc107 !important;
+    }
+    
+    .selected-destination .label::after {
+      content: " 📍";
+    }
+    
+    .selected-station {
+      transform: scale(1.3);
+      transition: transform 0.3s ease;
+      z-index: 1000;
+    }
+    
+    .selected-station::after {
+      content: "";
+      position: absolute;
+      top: -5px;
+      left: -5px;
+      right: -5px;
+      bottom: -5px;
+      border: 2px solid #ffc107;
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+    
+    @keyframes pulse {
+      0% { opacity: 1; }
+      50% { opacity: 0.5; }
+      100% { opacity: 1; }
+    }
+    
+    .clickable-station {
+      cursor: pointer;
+    }
+    
+    .clickable-station:hover {
+      transform: scale(1.2);
+      transition: transform 0.2s ease;
+    }
+    
+    .next-stop-info {
+      grid-column: 1 / -1;
+      background: #e8f4fd !important;
+      border-left-color: #1e88e5 !important;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    
+    .next-stop-info .value {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    
+    .next-stop-progress {
+      height: 6px;
+      background: #e0e0e0;
+      border-radius: 3px;
+      overflow: hidden;
+      margin-top: 8px;
+      flex-grow: 1;
+    }
+    
+    .next-stop-progress-bar {
+      height: 100%;
+      background: #1e88e5;
+      border-radius: 3px;
+      width: 0%;
+      transition: width 0.5s;
+    }
+    
+    .capacity-info {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    
+    @media (max-width: 768px) {
+      .header .controls {
+        position: static;
+        margin-top: 10px;
+        justify-content: center;
+      }
+      
+      .info-panel {
+        grid-template-columns: 1fr 1fr;
+        padding: 15px;
+        gap: 10px;
+      }
+      
+      .info-card {
+        padding: 12px;
+      }
+      
+      .info-card .value {
+        font-size: 18px;
+      }
+      
+      .next-stop-info {
+        grid-column: 1 / -1;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>GRADSKI PREVOZ LINIJA 6</h1>
+    <div class="subtitle">Zalik - Gnojnice</div>
+    <div class="controls">
+      <button class="control-btn" id="toggle-stations">Prikaži sve stanice</button>
+      <button class="control-btn" id="demo-mode">Demo Mode</button>
+    </div>
+  </div>
+  
+  <div id="map"></div>
+  
+  <div class="info-panel">
+    <div class="info-card">
+      <div class="label">Trenutna brzina</div>
+      <div class="value" id="speed"><span class="status-indicator"></span>-- km/h</div>
+      <div class="sub-value" id="speed-status">Normalna brzina</div>
+    </div>
+    <div class="info-card">
+      <div class="label">GPS Sateliti</div>
+      <div class="value" id="sats">--</div>
+      <div class="sub-value" id="gps-status">Status: --</div>
+    </div>
+    <div class="info-card">
+      <div class="label">GPS Preciznost</div>
+      <div class="value" id="hdop">--</div>
+      <div class="sub-value" id="accuracy">Preciznost: -- m</div>
+    </div>
+    <div class="info-card">
+      <div class="label">Kapacitet</div>
+      <div class="value capacity-info" id="capacity">50 putnika</div>
+      <div class="sub-value" id="capacity-status">Ukupni kapacitet</div>
+    </div>
+    <div class="info-card" id="eta-card">
+      <div class="label" id="eta-label">Dolazak do odredišta</div>
+      <div class="value" id="eta">-- min</div>
+      <div class="sub-value" id="distance">Udaljenost: -- km</div>
+    </div>
+    <div class="info-card next-stop-info" id="next-stop-card">
+      <div>
+        <div class="label">Sljedeća stanica</div>
+        <div class="value" id="next-stop">--</div>
+      </div>
+      <div style="min-width: 120px;">
+        <div class="value" id="next-stop-eta">-- min</div>
+        <div class="next-stop-progress">
+          <div class="next-stop-progress-bar" id="next-stop-progress"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
+    import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAhXCEu99xEAbOhWcXgjeThGXCIUJf93WI",
+      authDomain: "bustracking-d74a5.firebaseapp.com",
+      databaseURL: "https://bustracking-d74a5-default-rtdb.firebaseio.com",
+      projectId: "bustracking-d74a5",
+      storageBucket: "bustracking-d74a5.appStorageBucket.com",
+      messagingSenderId: "24790094859",
+      appId: "1:24790094859:web:2e4597d74418ad3cbee30e"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    // ACTUAL GPS coordinates for Mostar bus route - PLAVA LINIJA 6: Zalik to Gnojnice
+    const routePoints = [
+      // START - Zalik
+      {lat: 43.356222, lng: 17.813944, name: "Zalik 1"},
+      
+      // Moving south through Mostar city following roads
+      {lat: 43.355320, lng: 17.812358, name: "Stanica Sjeverni Logor"},
+      {lat: 43.349094, lng: 17.812620, name: "Stanica Kula"},
+      
+      // Updated route through Maršala Tita street to Park Musala
+      {lat: 43.344257, lng: 17.811550, name: "Park Musala"},
+      {lat: 43.342500, lng: 17.808056, name: "Stanica Španski trg"},
+      {lat: 43.339167, lng: 17.808333, name: "Stanica Bulevar"},
+      {lat: 43.335035, lng: 17.814933, name: "Stanica Lučki most"},
+      
+      // Continuing south
+      {lat: 43.332222, lng: 17.818056, name: "Stanica Šarića džamija"},
+      {lat: 43.326389, lng: 17.822778, name: "Stanica Fabrika duhana"},
+      {lat: 43.324167, lng: 17.824167, name: "Stanica Južni logor"},
+      {lat: 43.318056, lng: 17.828056, name: "Stanica Hercegovina-auto"},
+      {lat: 43.311025, lng: 17.832363, name: "Stanica Hercegovina promet"},
+      {lat: 43.294444, lng: 17.834167, name: "Stanica Veterinarska stanica"},
+      {lat: 43.285556, lng: 17.835833, name: "Stanica Hepok"},
+      {lat: 43.271944, lng: 17.833889, name: "Stanica Klas"},
+      
+      // END - Gnojnice
+      {lat: 43.270556, lng: 17.843056, name: "Stanica škola Gnojnice"}
+    ];
+
+    const startPoint = routePoints[0];
+    const endPoint = routePoints[routePoints.length - 1];
+
+    // Track selected destination for ETA calculation
+    let selectedDestination = endPoint; // Default to final destination
+    let latestBusData = null;
+    let currentSelectedMarker = null;
+    let demoMode = false;
+    let demoInterval = null;
+    let currentDemoPosition = 0; // Position along the route (0 to routePoints.length-1)
+    let allStationsVisible = true;
+    let routeCoordinates = []; // Array to store all coordinates along the road route
+
+    console.log("ROAD-FOLLOWING Route loaded - Start:", startPoint.name, "End:", endPoint.name);
+    console.log("Total waypoints:", routePoints.length);
+
+    function haversine(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat/2)**2 +
+                Math.cos(lat1 * Math.PI/180) * Math.cos(lat2 * Math.PI/180) *
+                Math.sin(dLon/2)**2;
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+      return R * c;
+    }
+
+    function updateSelectedDestination(destination) {
+      selectedDestination = destination;
+      
+      // Update UI to show selected destination
+      const etaCard = document.getElementById('eta-card');
+      const etaLabel = document.getElementById('eta-label');
+      
+      etaCard.classList.add('selected-destination');
+      etaLabel.textContent = `Dolazak do ${destination.name}`;
+      
+      // Remove selection highlight after 3 seconds
+      setTimeout(() => {
+        etaCard.classList.remove('selected-destination');
+      }, 3000);
+      
+      console.log(`Selected destination: ${destination.name}`);
+    }
+
+    function updateETA(busData, destination) {
+      const lat = busData.latitude;
+      const lng = busData.longitude;
+      const speed = busData.speed || 0;
+      
+      let eta = "--";
+      let distance = 0;
+      
+      if (speed > 0) {
+        distance = haversine(lat, lng, destination.lat, destination.lng);
+        eta = Math.round((distance / speed) * 60);
+      }
+      
+      document.getElementById("eta").innerHTML = eta === "--" ? "--" : `${eta} min`;
+      document.getElementById("distance").innerHTML = `Udaljenost: ${distance.toFixed(2)} km`;
+      
+      return {eta, distance};
+    }
+
+    function updateNextStopInfo(busData) {
+      const lat = busData.latitude;
+      const lng = busData.longitude;
+      const speed = busData.speed || 0;
+      
+      // Find the closest stop
+      let closestStop = null;
+      let minDistance = Infinity;
+      let closestIndex = -1;
+      
+      for (let i = 0; i < routePoints.length; i++) {
+        const distance = haversine(lat, lng, routePoints[i].lat, routePoints[i].lng);
+        if (distance < minDistance) {
+          minDistance = distance;
+          closestStop = routePoints[i];
+          closestIndex = i;
+        }
+      }
+      
+      // Determine next stop (not the closest if we just passed it)
+      let nextStop = null;
+      let nextStopIndex = -1;
+      
+      if (closestIndex < routePoints.length - 1) {
+        nextStop = routePoints[closestIndex + 1];
+        nextStopIndex = closestIndex + 1;
+      } else {
+        nextStop = routePoints[routePoints.length - 1];
+        nextStopIndex = routePoints.length - 1;
+      }
+      
+      // Calculate ETA to next stop
+      let eta = "--";
+      let progress = 0;
+      
+      if (speed > 0) {
+        const distanceToNext = haversine(lat, lng, nextStop.lat, nextStop.lng);
+        eta = Math.round((distanceToNext / speed) * 60);
+        
+        // Calculate progress percentage (0-100%)
+        if (closestIndex > 0) {
+          const distanceFromPrev = haversine(routePoints[closestIndex].lat, routePoints[closestIndex].lng, lat, lng);
+          const distanceBetweenStops = haversine(routePoints[closestIndex].lat, routePoints[closestIndex].lng, nextStop.lat, nextStop.lng);
+          progress = Math.min(100, Math.max(0, (distanceFromPrev / distanceBetweenStops) * 100));
+        }
+      }
+      
+      // Update UI
+      document.getElementById("next-stop").textContent = `${nextStopIndex + 1}. ${nextStop.name}`;
+      document.getElementById("next-stop-eta").textContent = eta === "--" ? "--" : `${eta} min`;
+      document.getElementById("next-stop-progress").style.width = `${progress}%`;
+      
+      return {nextStop, eta, progress};
+    }
+
+    function getLatestBusData() {
+      return latestBusData;
+    }
+
+    // Make selectDestination function globally available
+    window.selectDestination = function(index) {
+      // Uklonite prethodni odabir ako postoji
+      if (currentSelectedMarker) {
+        currentSelectedMarker._icon.classList.remove('selected-station');
+      }
+      
+      // Postavi novu destinaciju
+      updateSelectedDestination(routePoints[index]);
+      
+      // Označi odabranu stanicu
+      if (index === 0) {
+        startMarker._icon.classList.add('selected-station');
+        currentSelectedMarker = startMarker;
+      } else if (index === routePoints.length - 1) {
+        endMarker._icon.classList.add('selected-station');
+        currentSelectedMarker = endMarker;
+      } else {
+        stationMarkers[index - 1]._icon.classList.add('selected-station');
+        currentSelectedMarker = stationMarkers[index - 1];
+      }
+      
+      // Ponovno izračunaj ETA s novom destinacijom
+      if (latestBusData) {
+        updateETA(latestBusData, routePoints[index]);
+      }
+    };
+
+    function toggleStations() {
+      allStationsVisible = !allStationsVisible;
+      
+      // Show/hide all station markers except start and end
+      stationMarkers.forEach(marker => {
+        if (allStationsVisible) {
+          map.addLayer(marker);
+        } else {
+          map.removeLayer(marker);
+        }
+      });
+      
+      // Update button text
+      document.getElementById('toggle-stations').textContent = 
+        allStationsVisible ? 'Sakrij stanice' : 'Prikaži sve stanice';
+    }
+
+    function toggleDemoMode() {
+      demoMode = !demoMode;
+      
+      if (demoMode) {
+        // Start demo mode
+        document.getElementById('demo-mode').textContent = 'Zaustavi Demo';
+        document.getElementById('demo-mode').style.background = '#f44336';
+        
+        // Start from the beginning
+        currentDemoPosition = 0;
+        
+        // Create demo data that follows the route
+        demoInterval = setInterval(() => {
+          // Move along the route
+          currentDemoPosition += 1;
+          
+          // If we reached the end, start over
+          if (currentDemoPosition >= routeCoordinates.length - 1) {
+            currentDemoPosition = 0;
+          }
+          
+          // Get the current position from route coordinates
+          const currentCoord = routeCoordinates[currentDemoPosition];
+          
+          // Simulate bus data
+          const demoData = {
+            latitude: currentCoord.lat,
+            longitude: currentCoord.lng,
+            speed: 30 + Math.random() * 20, // Random speed between 30-50 km/h
+            hdop: 1.5 + Math.random() * 2, // Random accuracy
+            satellites: 8 + Math.floor(Math.random() * 6) // Random satellites
+          };
+          
+          // Update with demo data
+          updateBusPosition(demoData);
+          
+        }, 1000); // Update every second
+        
+      } else {
+        // Stop demo mode
+        document.getElementById('demo-mode').textContent = 'Demo Mode';
+        document.getElementById('demo-mode').style.background = '';
+        clearInterval(demoInterval);
+      }
+    }
+
+    function updateBusPosition(data) {
+      // Spremi zadnje podatke za ponovno korištenje
+      latestBusData = data;
+      
+      const lat = data.latitude;
+      const lng = data.longitude;
+      const speed = data.speed || 0;
+      const hdop = data.hdop || 0;
+      const sats = data.satellites || 0;
+
+      // Update speed status
+      let speedStatus = "Normalna brzina";
+      if (speed > 60) {
+        speedStatus = "Visoka brzina";
+      } else if (speed < 10) {
+        speedStatus = "Niska brzina";
+      }
+      document.getElementById("speed-status").textContent = speedStatus;
+
+      // Update GPS status indicator
+      let gpsStatus = "Dobar";
+      let statusClass = "status-indicator";
+      
+      if (sats < 5) {
+        gpsStatus = "Slab";
+        statusClass = "status-indicator status-danger";
+      } else if (sats < 8) {
+        gpsStatus = "Osrednji";
+        statusClass = "status-indicator status-warning";
+      }
+      
+      document.getElementById("gps-status").textContent = `Status: ${gpsStatus}`;
+      document.getElementById("sats").innerHTML = `<span class="${statusClass}"></span>${sats}`;
+
+      // Update accuracy
+      const accuracyMeters = Math.round(hdop * 5); // Approximate conversion
+      document.getElementById("accuracy").textContent = `Preciznost: ${accuracyMeters} m`;
+
+      // Update bus position on map
+      busMarker.setLatLng([lat, lng]);
+      
+      // Calculate ETA to selected destination
+      const etaInfo = updateETA(data, selectedDestination);
+      
+      // Update next stop information
+      updateNextStopInfo(data);
+
+      // Update info dashboard with live data
+      document.getElementById("speed").innerHTML = `<span class="status-indicator"></span>${speed.toFixed(1)} km/h`;
+      document.getElementById("hdop").innerHTML = `${hdop.toFixed(2)}`;
+
+      // Update bus popup with live status
+      busMarker.getPopup().setContent(`
+        <div style="padding: 12px; font-family: Arial, sans-serif;">
+          <strong style="color: #ff4444;">🚌 Live Bus - Plava Linija 6</strong>
+          <br><small>Brzina: ${speed.toFixed(1)} km/h | Sateliti: ${sats}</small>
+          <br><small>Preciznost: ${hdop.toFixed(2)} | ETA do ${selectedDestination.name}: ${etaInfo.eta === "--" ? "Računam..." : etaInfo.eta + " min"}</small>
+          <br><small>Pozicija: ${lat.toFixed(5)}, ${lng.toFixed(5)}</small>
+          <br><small>Kapacitet: 50 putnika</small>
+          <div style="margin-top: 8px;">
+            <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #4caf50; margin-right: 5px;"></span>
+            <small style="color: #4caf50;">Live GPS praćenje aktivno</small>
+          </div>
+        </div>
+      `);
+
+      console.log(`🚌 Live bus position: ${lat.toFixed(6)}, ${lng.toFixed(6)} | Brzina: ${speed} km/h | ETA do ${selectedDestination.name}: ${etaInfo.eta} min`);
+    }
+
+    // Initialize Leaflet map
+    const map = L.map('map').setView([43.315, 17.825], 11);
+
+    // Add OpenStreetMap tiles
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors'
+    }).addTo(map);
+
+    // Create routing that follows ACTUAL ROADS between all bus stops
+    const routing = L.Routing.control({
+      waypoints: routePoints.map(point => L.latLng(point.lat, point.lng)),
+      routeWhileDragging: false,
+      addWaypoints: false,
+      createMarker: function() { return null; }, // Don't create default markers
+      lineOptions: {
+        styles: [{
+          color: '#0ea5e9',
+          weight: 6,
+          opacity: 0.9
+        }]
+      },
+      show: false, // Hide the instruction panel
+      collapsible: false
+    }).addTo(map);
+
+    console.log("ROAD-FOLLOWING blue route created with", routePoints.length, "waypoints");
+
+    // Extract all coordinates from the routing for demo mode
+    routing.on('routesfound', function(e) {
+      const routes = e.routes;
+      const summary = routes[0].summary;
+      console.log("Route found following roads - Distance:", (summary.totalDistance / 1000).toFixed(2), "km");
+      console.log("Estimated time:", Math.round(summary.totalTime / 60), "minutes");
+      
+      // Extract all coordinates from the route for demo mode
+      routeCoordinates = [];
+      routes[0].coordinates.forEach(coord => {
+        routeCoordinates.push({
+          lat: coord.lat,
+          lng: coord.lng
+        });
+      });
+      
+      console.log("Route coordinates extracted for demo mode:", routeCoordinates.length, "points");
+      
+      map.fitBounds(routing.getBounds(), {padding: [20, 20]});
+    });
+
+    // Create custom icons
+    const startIcon = L.divIcon({
+      className: 'custom-marker clickable-station',
+      html: `<div style="background: #22c55e; border: 3px solid white; border-radius: 50%; width: 26px; height: 26px; box-shadow: 0 2px 6px rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; font-size: 14px;">S</div>`,
+      iconSize: [26, 26],
+      iconAnchor: [13, 13]
+    });
+
+    const endIcon = L.divIcon({
+      className: 'custom-marker clickable-station',
+      html: `<div style="background: #ef4444; border: 3px solid white; border-radius: 50%; width: 26px; height: 26px; box-shadow: 0 2px 6px rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; font-size: 14px;">E</div>`,
+      iconSize: [26, 26],
+      iconAnchor: [13, 13]
+    });
+
+    const busStopIcon = L.divIcon({
+      className: 'custom-marker clickable-station',
+      html: `<div style="background: #1e88e5; border: 2px solid white; border-radius: 50%; width: 16px; height: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.4);"></div>`,
+      iconSize: [16, 16],
+      iconAnchor: [8, 8]
+    });
+
+    const busIcon = L.divIcon({
+      className: 'custom-marker',
+      html: `<div style="background: #ff4444; border: 3px solid white; border-radius: 50%; width: 30px; height: 30px; box-shadow: 0 3px 10px rgba(0,0,0,0.4; display: flex; align-items: center; justify-content: center; font-size: 16px;">🚌</div>`,
+      iconSize: [30, 30],
+      iconAnchor: [15, 15]
+    });
+
+    // Add START marker (Zalik 1) - clickable
+    const startMarker = L.marker([startPoint.lat, startPoint.lng], {icon: startIcon})
+      .addTo(map)
+      .bindPopup(`<div style="padding: 10px; font-family: Arial, sans-serif;">
+                    <strong style="color: #22c55e;">🟢 START</strong>
+                    <br><strong>${startPoint.name}</strong>
+                    <br><small>Plava Linija 6</small>
+                    <br><small>Zalik - Prva stanica</small>
+                    <br><br><button onclick="window.selectDestination(0)" style="background: #22c55e; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer;">📍 Postavi kao odredište</button>
+                  </div>`);
+
+    // Add END marker (Gnojnice school) - clickable
+    const endMarker = L.marker([endPoint.lat, endPoint.lng], {icon: endIcon})
+      .addTo(map)
+      .bindPopup(`<div style="padding: 10px; font-family: Arial, sans-serif;">
+                    <strong style="color: #ef4444;">🔴 KRAJ</strong>
+                    <br><strong>${endPoint.name}</strong>
+                    <br><small>Plava Linija 6</small>
+                    <br><small>Gnojnice - Završna stanica</small>
+                    <br><br><button onclick="window.selectDestination(${routePoints.length - 1})" style="background: #ef4444; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer;">📍 Postavi kao odredište</button>
+                  </div>`);
+
+    // Add all intermediate bus stops along the route - all clickable
+    const stationMarkers = [];
+    routePoints.forEach((point, index) => {
+      if (index === 0 || index === routePoints.length - 1) return;
+      
+      const marker = L.marker([point.lat, point.lng], {icon: busStopIcon})
+        .addTo(map)
+        .bindPopup(`<div style="padding: 8px; font-family: Arial, sans-serif;">
+                      <strong style="color: #1e88e5;">🚏 ${point.name}</strong>
+                      <br><small>Stanica ${index + 1} od ${routePoints.length}</small>
+                      <br><small>Plava Linija 6</small>
+                      <br><small>GPS: ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}</small>
+                      <br><br><button onclick="window.selectDestination(${index})" style="background: #1e88e5; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer;">📍 Postavi kao odredište</button>
+                    </div>`);
+      
+      stationMarkers.push(marker);
+    });
+
+    // Add live bus marker (starts at Zalik)
+    const busMarker = L.marker([startPoint.lat, startPoint.lng], {icon: busIcon})
+      .addTo(map)
+      .bindPopup(`<div style="padding: 12px; font-family: Arial, sans-serif;">
+                    <strong style="color: #ff4444;">🚌 Live Bus - Plava Linija 6</strong>
+                    <br><small>Praćenje u stvarnom vremenu</small>
+                    <br><small>Ruta: Zalik → Gnojnice</small>
+                    <div style="margin-top: 8px;">
+                      <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #4caf50; margin-right: 5px; animation: pulse 2s infinite;"></span>
+                      <small style="color: #4caf50;">Online & Praćenje aktivno</small>
+                    </div>
+                  </div>`);
+
+    // Firebase listener for real-time GPS data
+    const busRef = ref(db, 'bus');
+    onValue(busRef, (snapshot) => {
+      const data = snapshot.val();
+      if (data && data.latitude && data.longitude && !demoMode) {
+        updateBusPosition(data);
+      }
+    });
+
+    // Setup control buttons
+    document.getElementById('toggle-stations').addEventListener('click', toggleStations);
+    document.getElementById('demo-mode').addEventListener('click', toggleDemoMode);
+
+    // Postavi početni naziv destinacije
+    document.getElementById('eta-label').textContent = `Dolazak do ${selectedDestination.name}`;
+
+    console.log("🚌 Praćenje autobusa pokrenuto sa klikabilnim stanicama - čekam GPS podatke...");
+
+  </script>
+</body>
+</html>
